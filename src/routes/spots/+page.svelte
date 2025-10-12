@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Plus, Trash2, Square } from 'lucide-svelte';
+	import { Plus, Trash2, Square, Search } from 'lucide-svelte';
 
 	interface ParkingSpot {
 		id: number;
@@ -14,6 +14,29 @@
 	let showAddModal = $state(false);
 	let newSpotNumber = $state('');
 	let submitting = $state(false);
+	let searchTerm = $state('');
+	let statusFilter = $state('semua'); // 'semua', 'tersedia', 'terisi'
+
+	// Computed filtered spots
+	let filteredSpots = $derived(() => {
+		let result = spots;
+		
+		// Apply search filter (spot number or plate number)
+		if (searchTerm.trim()) {
+			const search = searchTerm.toLowerCase().trim();
+			result = result.filter(spot => 
+				spot.spot_number.toLowerCase().includes(search) ||
+				(spot.plate_number && spot.plate_number.toLowerCase().includes(search))
+			);
+		}
+		
+		// Apply status filter
+		if (statusFilter !== 'semua') {
+			result = result.filter(spot => spot.status === statusFilter);
+		}
+		
+		return result;
+	});
 
 	async function fetchSpots() {
 		try {
@@ -102,29 +125,76 @@
 			<p class="text-gray-500">Memuat data...</p>
 		</div>
 	{:else}
+		<!-- Search and Filters -->
+		<div class="bg-white rounded-lg shadow p-4 border border-gray-200">
+			<div class="flex flex-col sm:flex-row gap-3">
+				<!-- Search Input -->
+				<div class="flex-1">
+					<div class="relative">
+						<input
+							type="text"
+							bind:value={searchTerm}
+							placeholder="Cari spot (A1, B5) atau plat nomor..."
+							class="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+						/>
+						<Search class="w-5 h-5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+					</div>
+				</div>
+				
+				<!-- Status Filter Dropdown -->
+				<div class="w-full sm:w-48">
+					<select
+						bind:value={statusFilter}
+						class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+					>
+						<option value="semua">Semua Status</option>
+						<option value="tersedia">Tersedia</option>
+						<option value="terisi">Terisi</option>
+					</select>
+				</div>
+			</div>
+			
+			<!-- Search Results Info -->
+			{#if searchTerm || statusFilter !== 'semua'}
+				<div class="mt-3 flex items-center justify-between text-sm">
+					<p class="text-gray-600">
+						Menampilkan {filteredSpots().length} dari {spots.length} spot
+					</p>
+					<button
+						onclick={() => { searchTerm = ''; statusFilter = 'semua'; }}
+						class="text-primary-600 hover:text-primary-700 font-medium"
+					>
+						Reset Filter
+					</button>
+				</div>
+			{/if}
+		</div>
+
 		<!-- Stats -->
 		<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
 			<div class="bg-white rounded-lg shadow p-4 border border-gray-200">
 				<p class="text-sm text-gray-600">Total Spot</p>
-				<p class="text-2xl font-bold text-gray-900 mt-1">{spots.length}</p>
+				<p class="text-2xl font-bold text-gray-900 mt-1">
+					{searchTerm || statusFilter !== 'semua' ? filteredSpots().length : spots.length}
+				</p>
 			</div>
 			<div class="bg-white rounded-lg shadow p-4 border border-gray-200">
 				<p class="text-sm text-gray-600">Terisi</p>
 				<p class="text-2xl font-bold text-red-600 mt-1">
-					{spots.filter(s => s.status === 'terisi').length}
+					{filteredSpots().filter(s => s.status === 'terisi').length}
 				</p>
 			</div>
 			<div class="bg-white rounded-lg shadow p-4 border border-gray-200">
 				<p class="text-sm text-gray-600">Tersedia</p>
 				<p class="text-2xl font-bold text-green-600 mt-1">
-					{spots.filter(s => s.status === 'tersedia').length}
+					{filteredSpots().filter(s => s.status === 'tersedia').length}
 				</p>
 			</div>
 		</div>
 
 		<!-- Grid View -->
 		<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-			{#each spots as spot}
+			{#each filteredSpots() as spot}
 				<div
 					class="relative bg-white rounded-lg shadow border-2 p-6 transition-all
 						{spot.status === 'tersedia' ? 'border-green-500 hover:border-green-600' : 'border-red-500'}"
@@ -155,6 +225,14 @@
 					{/if}
 				</div>
 			{/each}
+			
+			{#if filteredSpots().length === 0}
+				<div class="col-span-full text-center py-12">
+					<Square class="w-16 h-16 text-gray-300 mx-auto mb-4" />
+					<p class="text-gray-500 text-lg">Tidak ada spot yang sesuai</p>
+					<p class="text-gray-400 text-sm mt-1">Coba ubah kata kunci pencarian</p>
+				</div>
+			{/if}
 		</div>
 	{/if}
 </div>
